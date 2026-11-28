@@ -1,67 +1,90 @@
-package com.aegis.resourceservice.controller;
+
+package com.aegis.resource.controller;
+
+import com.aegis.resource.entity.Resource;
+import com.aegis.resource.repository.ResourceRepository;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.aegis.resourceservice.entity.Resource;
-import com.aegis.resourceservice.service.ResourceService;
+import java.util.Map;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/resources")
 public class ResourceController {
 
-    private final ResourceService resourceService;
+    private final ResourceRepository repository;
 
-    public ResourceController(ResourceService resourceService) {
-        this.resourceService = resourceService;
+    public ResourceController(ResourceRepository repository) {
+        this.repository = repository;
     }
 
     @PostMapping
-    public ResponseEntity<Resource> createResource(
-            @RequestBody Resource resource) {
-
-        return ResponseEntity.ok(
-                resourceService.createResource(resource));
+    @ResponseStatus(HttpStatus.CREATED)
+    public Resource create(@Valid @RequestBody Resource resource) {
+        return repository.save(resource);
     }
 
     @GetMapping
-    public ResponseEntity<List<Resource>> getAllResources() {
-
-        return ResponseEntity.ok(
-                resourceService.getAllResources());
+    public List<Resource> all() {
+        return repository.findAll();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Resource> getResourceById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                resourceService.getResourceById(id));
+    public Resource one(@PathVariable Long id) {
+        return repository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Resource not found: " + id));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Resource> updateResource(
+    public Resource update(
             @PathVariable Long id,
-            @RequestBody Resource resource) {
+            @Valid @RequestBody Resource input) {
 
-        return ResponseEntity.ok(
-                resourceService.updateResource(id, resource));
+        Resource resource = one(id);
+
+        resource.setType(input.getType());
+        resource.setAvailability(input.getAvailability());
+        resource.setLocation(input.getLocation());
+
+        return repository.save(resource);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<String> deleteResource(
-            @PathVariable Long id) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        repository.deleteById(id);
+    }
 
-        return ResponseEntity.ok(
-                resourceService.deleteResource(id));
+    // EXTRA FEATURE: RESOURCE AVAILABILITY ALERT
+    @GetMapping("/availability")
+    public Map<String, Object> checkAvailability() {
+
+        List<Resource> availableResources =
+                repository.findAll()
+                        .stream()
+                        .filter(resource ->
+                                "AVAILABLE".equalsIgnoreCase(
+                                        resource.getAvailability()))
+                        .toList();
+
+        Map<String, Object> result = new HashMap<>();
+
+        result.put("availableCount", availableResources.size());
+
+        if (availableResources.isEmpty()) {
+            result.put("message",
+                    "ALERT: No emergency resources are available");
+        } else {
+            result.put("message",
+                    "Emergency resources are available");
+        }
+
+        result.put("resources", availableResources);
+
+        return result;
     }
 }
